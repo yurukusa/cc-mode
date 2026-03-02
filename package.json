@@ -1,0 +1,24 @@
+{
+  "name": "cc-mode",
+  "version": "1.0.0",
+  "description": "Classify your Claude Code sessions by work mode: EXECUTE, CODE, EXPLORE, READ, RESEARCH, PLAN",
+  "type": "module",
+  "bin": {
+    "cc-mode": "./cli.mjs"
+  },
+  "scripts": {
+    "start": "node cli.mjs"
+  },
+  "keywords": [
+    "claude-code",
+    "ai",
+    "developer-tools",
+    "analytics",
+    "sessions"
+  ],
+  "author": "yurukusa",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

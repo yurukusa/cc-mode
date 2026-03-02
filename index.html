@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>cc-mode — Session Mode Classifier</title>
+<meta name="description" content="What kind of work does each Claude Code session do? EXECUTE (41%), CODE, EXPLORE, READ, RESEARCH, PLAN.">
+<meta property="og:title" content="cc-mode — Session Mode Classifier">
+<meta property="og:description" content="EXECUTE dominates at 41%. CODE sessions are longest (median 40 calls). RESEARCH is rare (2%). Classify your sessions.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0d1117; color: #e6edf3; min-height: 100vh; }
+  header { background: #161b22; border-bottom: 1px solid #30363d; padding: 16px 24px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 1.2rem; font-weight: 700; color: #58d8f0; }
+  header span { color: #8b949e; font-size: 0.9rem; }
+  .main { max-width: 900px; margin: 0 auto; padding: 32px 24px; }
+  .hero { text-align: center; margin-bottom: 40px; }
+  .hero h2 { font-size: 2rem; font-weight: 700; margin-bottom: 12px; }
+  .hero p { color: #8b949e; font-size: 1.1rem; }
+  .npx-box { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px 20px; font-family: monospace; font-size: 1rem; display: inline-block; margin: 16px 0; color: #79c0ff; }
+  .drop-zone { border: 2px dashed #30363d; border-radius: 12px; padding: 48px; text-align: center; cursor: pointer; transition: all 0.2s; margin-bottom: 32px; }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: #58d8f0; background: #161b22; }
+  .drop-icon { font-size: 2.5rem; margin-bottom: 8px; }
+  .drop-zone p { color: #8b949e; margin-top: 8px; font-size: 0.9rem; }
+  #results { display: none; }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 32px; }
+  .stat-card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; text-align: center; }
+  .stat-card .val { font-size: 1.8rem; font-weight: 700; color: #58d8f0; }
+  .stat-card .lbl { font-size: 0.8rem; color: #8b949e; margin-top: 4px; }
+  .section { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 24px; margin-bottom: 24px; }
+  .section h3 { font-size: 1rem; font-weight: 600; margin-bottom: 20px; color: #e6edf3; border-bottom: 1px solid #21262d; padding-bottom: 12px; }
+  .mode-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding: 12px; background: #0d1117; border-radius: 8px; border: 1px solid #21262d; }
+  .mode-icon { font-size: 1.5rem; width: 32px; text-align: center; flex-shrink: 0; }
+  .mode-info { flex: 1; min-width: 0; }
+  .mode-name { font-weight: 700; font-size: 0.9rem; font-family: monospace; }
+  .mode-desc { font-size: 0.75rem; color: #8b949e; margin-top: 2px; }
+  .mode-bar-track { background: #21262d; border-radius: 4px; height: 8px; margin-top: 6px; overflow: hidden; }
+  .mode-bar-fill { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+  .mode-right { text-align: right; flex-shrink: 0; }
+  .mode-pct { font-size: 1.3rem; font-weight: 700; }
+  .mode-median { font-size: 0.75rem; color: #8b949e; }
+  .ratio-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .ratio-card { background: #0d1117; border: 1px solid #21262d; border-radius: 8px; padding: 16px; text-align: center; }
+  .ratio-card .ratio-val { font-size: 2rem; font-weight: 700; color: #58d8f0; font-family: monospace; }
+  .ratio-card .ratio-label { font-size: 0.8rem; color: #8b949e; margin-top: 4px; }
+  .ratio-card .ratio-desc { font-size: 0.75rem; color: #6e7681; margin-top: 6px; }
+  footer { text-align: center; padding: 32px; color: #484f58; font-size: 0.85rem; border-top: 1px solid #21262d; margin-top: 40px; }
+  footer a { color: #58d8f0; text-decoration: none; }
+  .json-btn { background: #21262d; border: 1px solid #30363d; color: #8b949e; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 0.8rem; margin-top: 12px; }
+  .json-btn:hover { border-color: #58d8f0; color: #58d8f0; }
+  #json-out { display: none; margin-top: 12px; background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 16px; font-family: monospace; font-size: 0.75rem; color: #8b949e; white-space: pre; overflow-x: auto; max-height: 300px; overflow-y: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>cc-mode</h1>
+  <span>Session Mode Classifier</span>
+</header>
+<div class="main">
+  <div class="hero">
+    <h2>What kind of work is each session?</h2>
+    <p>Classify your Claude Code sessions by dominant work mode.</p>
+    <div class="npx-box">npx cc-mode</div>
+  </div>
+
+  <div class="drop-zone" id="dropZone">
+    <div class="drop-icon">🗂️</div>
+    <strong>Drop your ~/.claude/projects folder here</strong>
+    <p>or click to select — all analysis happens locally in your browser</p>
+  </div>
+  <input type="file" id="fileInput" webkitdirectory multiple style="display:none">
+
+  <div id="results">
+    <div class="stats-grid" id="statsGrid"></div>
+    <div class="section">
+      <h3>Session Mode Breakdown</h3>
+      <div id="modeBars"></div>
+    </div>
+    <div class="section">
+      <h3>Global Ratios</h3>
+      <div class="ratio-grid" id="ratioGrid"></div>
+    </div>
+    <button class="json-btn" id="jsonBtn">Show JSON</button>
+    <pre id="json-out"></pre>
+  </div>
+</div>
+<footer>
+  <p>cc-mode is part of <a href="https://yurukusa.github.io/cc-toolkit/">cc-toolkit</a> · <a href="https://github.com/yurukusa/cc-mode">GitHub</a> · Zero dependencies · Local analysis only</p>
+</footer>
+<script>
+const MODES = ['EXECUTE','MIXED','READ','EXPLORE','CODE','RESEARCH','PLAN'];
+const MODE_ICON = {EXECUTE:'⚡',MIXED:'🔀',READ:'📖',EXPLORE:'🔍',CODE:'💻',RESEARCH:'🌐',PLAN:'📋'};
+const MODE_DESC = {
+  EXECUTE:'Bash > 40% — running commands, testing, building',
+  MIXED:'No single tool dominates — multi-step projects',
+  READ:'Read > 50% — code review, exploration, learning',
+  EXPLORE:'Glob + Grep > 30% — searching, discovering files',
+  CODE:'Edit + Write > 30% — active coding, refactoring',
+  RESEARCH:'WebSearch + WebFetch > 30% — external research',
+  PLAN:'ExitPlanMode present — structured planning',
+};
+const MODE_COLORS = {EXECUTE:'#f7c948',MIXED:'#58a6ff',READ:'#58d8f0',EXPLORE:'#56d364',CODE:'#bc8cff',RESEARCH:'#ffa657',PLAN:'#ff7b72'};
+
+const MIN_CALLS = 5;
+function classifyMode(counts, total) {
+  const p = n => (counts[n]||0)/total;
+  const webPct = p('WebSearch')+p('WebFetch');
+  const codePct = p('Edit')+p('Write');
+  const explorePct = p('Glob')+p('Grep');
+  const planPresent = (counts['ExitPlanMode']||0)>0;
+  const planPct = ((counts['ExitPlanMode']||0)+(counts['TaskCreate']||0)+(counts['TaskUpdate']||0))/total;
+  if (webPct>0.30 && total>15) return 'RESEARCH';
+  if (planPresent && planPct>0.15) return 'PLAN';
+  if (codePct>0.30) return 'CODE';
+  if (explorePct>0.30) return 'EXPLORE';
+  if (p('Bash')>0.40) return 'EXECUTE';
+  if (p('Read')>0.50) return 'READ';
+  return 'MIXED';
+}
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); processFiles([...e.dataTransfer.files]); });
+fileInput.addEventListener('change', () => processFiles([...fileInput.files]));
+
+function processFiles(files) {
+  const jsonlFiles = files.filter(f => f.name.endsWith('.jsonl'));
+  if (!jsonlFiles.length) { alert('No .jsonl files found.'); return; }
+  const modeData = {};
+  let totalRead=0, totalEdit=0, totalBash=0, classified=0;
+  let pending = jsonlFiles.length;
+  jsonlFiles.forEach(file => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const counts = {};
+      for (const line of e.target.result.split('\n')) {
+        if (!line.includes('"tool_use"')) continue;
+        try {
+          const obj = JSON.parse(line);
+          const content = (obj.message||obj).content;
+          if (!Array.isArray(content)) continue;
+          for (const b of content) { if (b.type==='tool_use'&&b.name) counts[b.name]=(counts[b.name]||0)+1; }
+        } catch {}
+      }
+      const total = Object.values(counts).reduce((s,n)=>s+n,0);
+      if (total >= MIN_CALLS) {
+        classified++;
+        const mode = classifyMode(counts, total);
+        if (!modeData[mode]) modeData[mode] = [];
+        modeData[mode].push(total);
+        totalRead += counts['Read']||0;
+        totalEdit += counts['Edit']||0;
+        totalBash += counts['Bash']||0;
+      }
+      if (--pending === 0) render(modeData, classified, totalRead, totalEdit, totalBash);
+    };
+    reader.readAsText(file);
+  });
+}
+
+function median(arr) {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a,b)=>a-b);
+  return s[Math.floor(s.length/2)];
+}
+
+function render(modeData, classified, totalRead, totalEdit, totalBash) {
+  const sorted = MODES.map(m=>({mode:m,data:modeData[m]||[]})).filter(m=>m.data.length>0).sort((a,b)=>b.data.length-a.data.length);
+  const maxCount = sorted[0]?.data.length||1;
+  const topMode = sorted[0];
+
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-card"><div class="val">${classified.toLocaleString()}</div><div class="lbl">Sessions classified</div></div>
+    <div class="stat-card"><div class="val">${topMode?.mode||'—'}</div><div class="lbl">Dominant mode</div></div>
+    <div class="stat-card"><div class="val">${topMode?((topMode.data.length/classified)*100).toFixed(0)+'%':'—'}</div><div class="lbl">of sessions</div></div>
+    <div class="stat-card"><div class="val">${sorted.length}</div><div class="lbl">Modes detected</div></div>
+  `;
+
+  document.getElementById('modeBars').innerHTML = sorted.map(({mode, data}) => {
+    const pct = ((data.length/classified)*100).toFixed(1);
+    const med = median(data);
+    const barW = (data.length/maxCount*100).toFixed(1);
+    const color = MODE_COLORS[mode];
+    return `<div class="mode-row">
+      <div class="mode-icon">${MODE_ICON[mode]}</div>
+      <div class="mode-info">
+        <div class="mode-name" style="color:${color}">${mode}</div>
+        <div class="mode-desc">${MODE_DESC[mode]}</div>
+        <div class="mode-bar-track"><div class="mode-bar-fill" style="width:${barW}%;background:${color}"></div></div>
+      </div>
+      <div class="mode-right">
+        <div class="mode-pct" style="color:${color}">${pct}%</div>
+        <div class="mode-median">med ${med} calls</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const r2e = totalEdit>0 ? (totalRead/totalEdit).toFixed(2) : 'N/A';
+  const r2b = totalBash>0 ? (totalRead/totalBash).toFixed(2) : 'N/A';
+  document.getElementById('ratioGrid').innerHTML = `
+    <div class="ratio-card"><div class="ratio-val">${r2e}</div><div class="ratio-label">Read : Edit ratio</div><div class="ratio-desc">${parseFloat(r2e)>2?'Read-heavy — lots of exploration':'Action-oriented — editing frequently'}</div></div>
+    <div class="ratio-card"><div class="ratio-val">${r2b}</div><div class="ratio-label">Read : Bash ratio</div><div class="ratio-desc">Bash runs ${r2b!=='N/A'?(1/parseFloat(r2b)).toFixed(1)+'x':'—'} more than Read calls</div></div>
+  `;
+
+  document.getElementById('results').style.display = 'block';
+  dropZone.style.display = 'none';
+  document.getElementById('jsonBtn').addEventListener('click', () => {
+    const out = document.getElementById('json-out');
+    out.style.display = out.style.display==='none'?'block':'none';
+    out.textContent = JSON.stringify({classified, modes: Object.fromEntries(sorted.map(m=>[m.mode,{count:m.data.length,pct:+((m.data.length/classified)*100).toFixed(1),medianCalls:median(m.data)}])), ratios:{readToEdit:+r2e,readToBash:+r2b}}, null, 2);
+  });
+}
+</script>
+</body>
+</html>
