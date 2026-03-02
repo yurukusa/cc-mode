@@ -14,7 +14,11 @@
     "ai",
     "developer-tools",
     "analytics",
-    "sessions"
+    "sessions",
+    "claude",
+    "anthropic",
+    "cli",
+    "productivity"
   ],
   "author": "yurukusa",
   "license": "MIT",

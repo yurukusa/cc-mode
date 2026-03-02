@@ -1,5 +1,8 @@
 # cc-mode
 
+[![npm version](https://img.shields.io/npm/v/cc-mode.svg)](https://www.npmjs.com/package/cc-mode)
+[![npm downloads](https://img.shields.io/npm/dm/cc-mode.svg)](https://www.npmjs.com/package/cc-mode)
+
 Classify your Claude Code sessions by work mode — what kind of work does each session actually do?
 
 ```
