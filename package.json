@@ -1,5 +1,5 @@
 {
-  "name": "cc-mode",
+  "name": "@yurukusa/cc-mode",
   "version": "1.0.0",
   "description": "Classify your Claude Code sessions by work mode: EXECUTE, CODE, EXPLORE, READ, RESEARCH, PLAN",
   "type": "module",
